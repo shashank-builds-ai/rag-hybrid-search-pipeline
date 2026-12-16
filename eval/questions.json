@@ -1,0 +1,147 @@
+[
+  {
+    "question": "How long are audit logs retained before deletion?",
+    "relevant_sources": [
+      "data-retention.md"
+    ]
+  },
+  {
+    "question": "Who may declare an incident and what happens first?",
+    "relevant_sources": [
+      "incident-response.md"
+    ]
+  },
+  {
+    "question": "How often are status updates required during a severity one incident?",
+    "relevant_sources": [
+      "incident-response.md",
+      "support-escalation.md"
+    ]
+  },
+  {
+    "question": "When does a new joiner join the on-call rotation?",
+    "relevant_sources": [
+      "onboarding.md"
+    ]
+  },
+  {
+    "question": "What approval is needed for a purchase above 25,000 dollars?",
+    "relevant_sources": [
+      "procurement.md"
+    ]
+  },
+  {
+    "question": "How are database migrations that rename a column handled?",
+    "relevant_sources": [
+      "deployment.md"
+    ]
+  },
+  {
+    "question": "Who is allowed to roll back a deploy?",
+    "relevant_sources": [
+      "deployment.md"
+    ]
+  },
+  {
+    "question": "When is a support ticket escalated to engineering?",
+    "relevant_sources": [
+      "support-escalation.md"
+    ]
+  },
+  {
+    "question": "What second factor is required for staff accounts?",
+    "relevant_sources": [
+      "security-access.md"
+    ]
+  },
+  {
+    "question": "How long does just in time production access last?",
+    "relevant_sources": [
+      "security-access.md"
+    ]
+  },
+  {
+    "question": "What happens if a secret appears in a git commit?",
+    "relevant_sources": [
+      "security-access.md"
+    ]
+  },
+  {
+    "question": "What is the hotel reimbursement limit per night in London?",
+    "relevant_sources": [
+      "travel-expenses.txt"
+    ]
+  },
+  {
+    "question": "How long are database backups kept and how often are they taken?",
+    "relevant_sources": [
+      "data-retention.md"
+    ]
+  },
+  {
+    "question": "What must a vendor storing customer data pass before a contract is signed?",
+    "relevant_sources": [
+      "procurement.md"
+    ]
+  },
+  {
+    "question": "Can engineers ship code on a Friday?",
+    "relevant_sources": [
+      "deployment.md"
+    ]
+  },
+  {
+    "question": "When can a starter carry the pager by themselves?",
+    "relevant_sources": [
+      "onboarding.md"
+    ]
+  },
+  {
+    "question": "Are SMS codes accepted for logging in?",
+    "relevant_sources": [
+      "security-access.md"
+    ]
+  },
+  {
+    "question": "How quickly must support respond to a ticket about lost data?",
+    "relevant_sources": [
+      "support-escalation.md"
+    ]
+  },
+  {
+    "question": "Can I add holiday days to a work trip?",
+    "relevant_sources": [
+      "travel-expenses.txt"
+    ]
+  },
+  {
+    "question": "How long do customer export links stay valid?",
+    "relevant_sources": [
+      "data-retention.md"
+    ]
+  },
+  {
+    "question": "How are risky features released to customers gradually?",
+    "relevant_sources": [
+      "deployment.md"
+    ]
+  },
+  {
+    "question": "When are invoices paid?",
+    "relevant_sources": [
+      "procurement.md"
+    ]
+  },
+  {
+    "question": "What should I do if I think there has been a breach?",
+    "relevant_sources": [
+      "security-access.md"
+    ]
+  },
+  {
+    "question": "How many quotes are required for large purchases?",
+    "relevant_sources": [
+      "procurement.md"
+    ]
+  }
+]
