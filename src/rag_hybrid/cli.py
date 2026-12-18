@@ -27,11 +27,23 @@ def _parser() -> argparse.ArgumentParser:
     query.add_argument("question")
     query.add_argument("--index", default="index.json")
     query.add_argument("--top-k", type=int, default=5)
+    query.add_argument(
+        "--mmr-lambda",
+        type=float,
+        default=None,
+        help="diversify results with MMR at this lambda in [0, 1] (1 = pure relevance)",
+    )
 
     search = sub.add_parser("search", help="show ranked chunks with component scores")
     search.add_argument("question")
     search.add_argument("--index", default="index.json")
     search.add_argument("--top-k", type=int, default=5)
+    search.add_argument(
+        "--mmr-lambda",
+        type=float,
+        default=None,
+        help="diversify results with MMR at this lambda in [0, 1] (1 = pure relevance)",
+    )
 
     evaluation = sub.add_parser("eval", help="recall@k and MRR on a labelled question set")
     evaluation.add_argument("--corpus", default="sample_corpus")
@@ -61,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command in {"query", "search"}:
-            retriever = HybridRetriever(load_chunks(args.index))
+            retriever = HybridRetriever(load_chunks(args.index), mmr_lambda=args.mmr_lambda)
             results = retriever.search(args.question, top_k=args.top_k)
             if args.command == "search":
                 for rank, result in enumerate(results, start=1):

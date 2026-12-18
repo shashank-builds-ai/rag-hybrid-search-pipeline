@@ -127,7 +127,7 @@ docker run --rm -p 8000:8000 rag-hybrid
 | Sparse | Okapi BM25 written from scratch (`k1=1.5`, `b=0.75`, `log(1+…)` IDF) | — |
 | Dense | Signed feature hashing of unigrams + bigrams, 512 dims, sublinear TF, cosine | `ExternalEmbedder` (OpenAI-style `/embeddings`, env-keyed) |
 | Fusion | Reciprocal-rank fusion, `k=60` | per-retriever weights |
-| Reranking | Own lexical reranker: fused rank, query coverage, heading match, exact phrase | — |
+| Reranking | Own lexical reranker: fused rank, query coverage, heading match, exact phrase | MMR diversification (`mmr_lambda` / `--mmr-lambda`) |
 | Answering | Extractive: best verbatim sentences, one per chunk, coverage threshold | `LLMAnswerer` (env-keyed chat model, JSON + citations) |
 | Storage | Plain JSON chunk file; indexes rebuilt on load | — |
 
@@ -138,6 +138,32 @@ path goes through the same gate as the extractive path, and the source name is
 always taken from the chunk, never from the model. Invented quotes, paraphrases
 presented as quotes, and unretrieved chunk IDs all produce a refusal — each
 case has a test.
+
+### Diversifying with MMR
+
+When the head of the list is near-duplicates of one passage, an optional
+maximal-marginal-relevance stage re-picks the top-k greedily, maximising
+`lambda * relevance - (1 - lambda) * max_similarity_to_already_picked`
+(similarity is cosine in the same embedding space the dense index uses).
+`lambda=1` is pure relevance, `lambda=0` pure diversity after the first
+pick; 0.5-0.7 is the useful middle. It is off by default, so existing
+rankings and the evaluation below are unchanged.
+
+```python
+from rag_hybrid import HybridRetriever, mmr_rerank
+
+retriever = HybridRetriever(chunks, mmr_lambda=0.6)
+results = retriever.search("trial retention offers", top_k=5)
+# or diversify any scored list directly:
+results = mmr_rerank(candidates, lambda_=0.6, top_k=5)
+```
+
+```bash
+rag-hybrid search "trial retention offers" --mmr-lambda 0.6
+```
+
+Each result keeps its explanation: `component_scores` gains `mmr`,
+`mmr_relevance`, `mmr_max_similarity`, and `pre_mmr_score`.
 
 ## Measured evaluation
 
@@ -158,7 +184,7 @@ comes from two paraphrase questions whose best source ranked second and third.
 The harness labels relevant *sources*, not chunk IDs, so the question set
 survives chunking changes.
 
-Test suite: 42 tests, all offline. External adapters are tested through a fake
+Test suite: 50 tests, all offline. External adapters are tested through a fake
 in-process transport; no test touches the network or a real key.
 
 ## Design decisions and trade-offs
@@ -231,7 +257,7 @@ src/rag_hybrid/   ingestion, chunking, bm25, dense, fusion, rerank,
                   evaluation, store, api, cli
 sample_corpus/    8 original fictional handbook documents
 eval/             24 labelled questions
-tests/            42 offline tests
+tests/            50 offline tests
 ```
 
 ## License

@@ -7,10 +7,15 @@ and whether the query appears as an exact phrase. Every weight is visible
 and every component score is returned, so a surprising ranking can be
 explained instead of guessed at. A cross-encoder would be stronger; it
 would also need a model download, which the offline default avoids.
+
+``MMRReranker`` is the optional stage after that: maximal marginal
+relevance diversification, for when the top of the list is five
+near-duplicates of the same passage and the answer needs breadth.
 """
 
 from __future__ import annotations
 
+from .dense import Embedder, HashingEmbedder, cosine, l2_normalize
 from .models import ScoredChunk
 from .tokenize import normalize_whitespace, tokenize
 
@@ -80,3 +85,112 @@ class LexicalReranker:
             )
         reranked.sort(key=lambda item: (-item.score, item.chunk.chunk_id))
         return reranked
+
+
+class MMRReranker:
+    """Maximal marginal relevance diversification over scored candidates.
+
+    Greedily builds the result list: at each step pick the candidate
+    maximising ::
+
+        lambda_ * relevance - (1 - lambda_) * max_similarity_to_selected
+
+    where relevance is the candidate's incoming score normalised by the
+    pool's best score, and similarity is cosine over chunk embeddings
+    (the same embedder the dense index uses, by default the offline
+    hashing embedder -- so "similar" means lexically similar unless a
+    semantic embedder is injected).
+
+    ``lambda_=1`` is pure relevance (the incoming order, re-scored);
+    ``lambda_=0`` is pure diversity after the first, most relevant pick;
+    0.5-0.7 is the useful middle. Each returned chunk's ``score`` is its
+    MMR value at selection time, with ``mmr``, ``mmr_relevance``,
+    ``mmr_max_similarity``, and ``pre_mmr_score`` in
+    ``component_scores`` so the trade-off stays explainable.
+    """
+
+    def __init__(
+        self, *, lambda_: float = 0.5, embedder: Embedder | None = None
+    ) -> None:
+        if not 0.0 <= lambda_ <= 1.0:
+            raise ValueError("lambda_ must be in [0, 1]")
+        self.lambda_ = lambda_
+        self.embedder: Embedder = embedder or HashingEmbedder()
+
+    def rerank(
+        self, candidates: list[ScoredChunk], *, top_k: int | None = None
+    ) -> list[ScoredChunk]:
+        if top_k is not None and top_k <= 0:
+            raise ValueError("top_k must be positive")
+        if not candidates:
+            return []
+        limit = len(candidates) if top_k is None else min(top_k, len(candidates))
+        best = max(item.score for item in candidates)
+        relevance = [
+            item.score / best if best > 0 else 0.0 for item in candidates
+        ]
+        vectors = [
+            l2_normalize(vector)
+            for vector in self.embedder.embed(
+                [item.chunk.searchable_text for item in candidates]
+            )
+        ]
+        if len(vectors) != len(candidates):
+            raise ValueError("embedder returned the wrong number of vectors")
+
+        selected: list[int] = []
+        remaining = set(range(len(candidates)))
+        results: list[ScoredChunk] = []
+        while remaining and len(results) < limit:
+            best_index: int | None = None
+            best_key: tuple[float, float] | None = None
+            best_mmr = 0.0
+            best_similarity = 0.0
+            # Chunk-id order + strict comparison makes ties deterministic:
+            # MMR, then relevance, then smallest chunk_id.
+            for index in sorted(remaining, key=lambda i: candidates[i].chunk.chunk_id):
+                max_similarity = max(
+                    (cosine(vectors[index], vectors[chosen]) for chosen in selected),
+                    default=0.0,
+                )
+                mmr = (
+                    self.lambda_ * relevance[index]
+                    - (1.0 - self.lambda_) * max_similarity
+                )
+                key = (mmr, relevance[index])
+                if best_key is None or key > best_key:
+                    best_key = key
+                    best_index = index
+                    best_mmr = mmr
+                    best_similarity = max_similarity
+            assert best_index is not None
+            item = candidates[best_index]
+            results.append(
+                ScoredChunk(
+                    chunk=item.chunk,
+                    score=best_mmr,
+                    component_scores={
+                        **item.component_scores,
+                        "pre_mmr_score": item.score,
+                        "mmr_relevance": relevance[best_index],
+                        "mmr_max_similarity": best_similarity,
+                        "mmr": best_mmr,
+                    },
+                )
+            )
+            selected.append(best_index)
+            remaining.discard(best_index)
+        return results
+
+
+def mmr_rerank(
+    candidates: list[ScoredChunk],
+    *,
+    lambda_: float = 0.5,
+    top_k: int | None = None,
+    embedder: Embedder | None = None,
+) -> list[ScoredChunk]:
+    """One-shot MMR diversification; see :class:`MMRReranker`."""
+    return MMRReranker(lambda_=lambda_, embedder=embedder).rerank(
+        candidates, top_k=top_k
+    )
