@@ -7,6 +7,8 @@ found by both retrievers beats a chunk ranked slightly higher by only one.
 
 from __future__ import annotations
 
+import math
+
 from .models import ScoredChunk
 
 
@@ -16,9 +18,17 @@ def reciprocal_rank_fusion(
     k: int = 60,
     weights: dict[str, float] | None = None,
 ) -> list[ScoredChunk]:
-    if k <= 0:
+    if not math.isfinite(k) or k <= 0:
         raise ValueError("k must be positive")
     weights = weights or {}
+    # A negative weight would silently invert a ranking's contribution and a
+    # NaN/inf weight poisons every fused score (and the sort), so reject
+    # them up front. Zero is allowed: it disables that retriever.
+    for name, weight in weights.items():
+        if not math.isfinite(weight) or weight < 0:
+            raise ValueError(
+                f"weight for {name!r} must be non-negative and finite"
+            )
     fused: dict[str, ScoredChunk] = {}
     totals: dict[str, float] = {}
     components: dict[str, dict[str, float]] = {}

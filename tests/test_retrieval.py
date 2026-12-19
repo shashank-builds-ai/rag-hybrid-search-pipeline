@@ -82,6 +82,34 @@ def test_rrf_rejects_non_positive_k():
         reciprocal_rank_fusion({}, k=0)
 
 
+@pytest.mark.parametrize("bad_k", [math.nan, math.inf])
+def test_rrf_rejects_non_finite_k(bad_k):
+    with pytest.raises(ValueError, match="k must be positive"):
+        reciprocal_rank_fusion({}, k=bad_k)
+
+
+@pytest.mark.parametrize("bad_weight", [-1.0, math.nan, math.inf])
+def test_rrf_rejects_negative_or_non_finite_weights(bad_weight):
+    a, b, _ = CORPUS
+    rankings = {"bm25": [ScoredChunk(a, 9.0), ScoredChunk(b, 8.0)]}
+    with pytest.raises(ValueError, match="weight for 'bm25'"):
+        reciprocal_rank_fusion(rankings, weights={"bm25": bad_weight})
+
+
+def test_rrf_zero_weight_disables_a_retriever():
+    a, b, c = CORPUS
+    fused = reciprocal_rank_fusion(
+        {
+            "bm25": [ScoredChunk(a, 9.0), ScoredChunk(b, 8.0)],
+            "dense": [ScoredChunk(c, 0.9), ScoredChunk(b, 0.8)],
+        },
+        weights={"bm25": 0.0},
+    )
+    # Only the dense ranking contributes, so its order is preserved.
+    assert [r.chunk.chunk_id for r in fused] == ["deploy", "cats", "logs"]
+    assert fused[-1].score == 0.0
+
+
 def test_reranker_exposes_components_and_boosts_heading_match():
     plain = chunk("plain", "Logs are kept for a while in storage.")
     headed = chunk("headed", "Logs are kept for a while in storage.", ("Audit logs",))

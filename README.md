@@ -184,7 +184,7 @@ comes from two paraphrase questions whose best source ranked second and third.
 The harness labels relevant *sources*, not chunk IDs, so the question set
 survives chunking changes.
 
-Test suite: 50 tests, all offline. External adapters are tested through a fake
+Test suite: 56 tests, all offline. External adapters are tested through a fake
 in-process transport; no test touches the network or a real key.
 
 ## Design decisions and trade-offs
@@ -257,7 +257,7 @@ src/rag_hybrid/   ingestion, chunking, bm25, dense, fusion, rerank,
                   evaluation, store, api, cli
 sample_corpus/    8 original fictional handbook documents
 eval/             24 labelled questions
-tests/            50 offline tests
+tests/            56 offline tests
 ```
 
 ## License
