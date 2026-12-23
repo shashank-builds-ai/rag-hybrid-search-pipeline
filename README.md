@@ -128,6 +128,7 @@ docker run --rm -p 8000:8000 rag-hybrid
 | Dense | Signed feature hashing of unigrams + bigrams, 512 dims, sublinear TF, cosine | `ExternalEmbedder` (OpenAI-style `/embeddings`, env-keyed) |
 | Fusion | Reciprocal-rank fusion, `k=60` | per-retriever weights |
 | Reranking | Own lexical reranker: fused rank, query coverage, heading match, exact phrase | MMR diversification (`mmr_lambda` / `--mmr-lambda`) |
+| Filtering | — | `SearchFilters`: source globs (include/exclude) + heading substring, applied before the top-k cut |
 | Answering | Extractive: best verbatim sentences, one per chunk, coverage threshold | `LLMAnswerer` (env-keyed chat model, JSON + citations) |
 | Storage | Plain JSON chunk file; indexes rebuilt on load | — |
 
@@ -165,6 +166,45 @@ rag-hybrid search "trial retention offers" --mmr-lambda 0.6
 Each result keeps its explanation: `component_scores` gains `mmr`,
 `mmr_relevance`, `mmr_max_similarity`, and `pre_mmr_score`.
 
+### Restricting search with metadata filters
+
+A question about the security handbook should not be answered from
+travel expenses, however well the words match. `SearchFilters`
+restricts retrieval by source glob (include and exclude; exclude
+wins) and by heading-path substring (case-insensitive), composing
+with AND. Filters apply *before* the top-k cut — the candidate pool
+widens to the whole index while a filter is active, so filtered-out
+chunks cannot starve the result list below `top_k` when matching
+chunks exist further down the ranking. The cost is reranking the
+full fused list, paid only when filtering.
+
+```python
+from rag_hybrid import HybridRetriever, SearchFilters, chunk_documents, load_documents
+
+retriever = HybridRetriever(chunk_documents(load_documents("sample_corpus")))
+results = retriever.search(
+    "audit logs retained", top_k=3,
+    filters=SearchFilters(sources="data-*.md"),   # bare string = one glob
+)
+print([(r.chunk.source, r.chunk.heading_path) for r in results])
+# [('data-retention.md', ('Data Retention', 'Audit logs')),
+#  ('data-retention.md', ('Data Retention', 'Backups'))]
+
+filters = SearchFilters(heading_contains="audit logs",
+                        exclude_sources="security-*.md")
+```
+
+Same filters on the CLI (`--source` / `--exclude-source` repeatable,
+`--heading`) for both `search` and `query`, and in the API as
+`sources` / `exclude_sources` / `heading_contains` fields on
+`/search` and `/answer` (blank patterns are a `422`, never a silent
+match-all):
+
+```bash
+rag-hybrid search "audit logs retained" --index index.json --source 'data-*.md' --top-k 2
+rag-hybrid query "How long are audit logs retained?" --index index.json --heading "audit logs"
+```
+
 ## Measured evaluation
 
 Run on the included original sample corpus only — 8 documents, 29 chunks,
@@ -184,7 +224,7 @@ comes from two paraphrase questions whose best source ranked second and third.
 The harness labels relevant *sources*, not chunk IDs, so the question set
 survives chunking changes.
 
-Test suite: 56 tests, all offline. External adapters are tested through a fake
+Test suite: 72 tests, all offline. External adapters are tested through a fake
 in-process transport; no test touches the network or a real key.
 
 ## Design decisions and trade-offs
@@ -252,12 +292,12 @@ unverifiable citations gets a refusal, not a best effort.
 ## Layout
 
 ```text
-src/rag_hybrid/   ingestion, chunking, bm25, dense, fusion, rerank,
+src/rag_hybrid/   ingestion, chunking, bm25, dense, fusion, rerank, filters,
                   retrieval, citations, answering, providers,
                   evaluation, store, api, cli
 sample_corpus/    8 original fictional handbook documents
 eval/             24 labelled questions
-tests/            56 offline tests
+tests/            72 offline tests
 ```
 
 ## License

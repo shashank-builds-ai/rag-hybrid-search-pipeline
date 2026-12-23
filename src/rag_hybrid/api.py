@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from .answering import ExtractiveAnswerer
 from .chunking import chunk_documents
+from .filters import SearchFilters
 from .models import Chunk, Document
 from .retrieval import HybridRetriever
 from .store import load_chunks
@@ -31,6 +32,21 @@ class DocumentsIn(BaseModel):
 class QueryIn(BaseModel):
     query: str = Field(min_length=1)
     top_k: int = Field(default=5, ge=1, le=50)
+    # Optional metadata filters (see rag_hybrid.filters): source globs
+    # to include/exclude and a heading-path substring.
+    sources: list[str] = Field(default_factory=list)
+    exclude_sources: list[str] = Field(default_factory=list)
+    heading_contains: str | None = None
+
+    def filters(self) -> SearchFilters:
+        try:
+            return SearchFilters(
+                sources=tuple(self.sources),
+                exclude_sources=tuple(self.exclude_sources),
+                heading_contains=self.heading_contains,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def create_app(chunks: list[Chunk] | None = None) -> FastAPI:
@@ -75,9 +91,13 @@ def create_app(chunks: list[Chunk] | None = None) -> FastAPI:
 
     @app.post("/search")
     def search(payload: QueryIn) -> dict[str, object]:
-        results = retriever_or_409().search(payload.query, top_k=payload.top_k)
+        filters = payload.filters()
+        results = retriever_or_409().search(
+            payload.query, top_k=payload.top_k, filters=filters
+        )
         return {
             "query": payload.query,
+            "filters": filters.to_dict(),
             "results": [
                 {
                     "chunk_id": r.chunk.chunk_id,
@@ -95,7 +115,9 @@ def create_app(chunks: list[Chunk] | None = None) -> FastAPI:
 
     @app.post("/answer")
     def answer(payload: QueryIn) -> dict[str, object]:
-        retrieved = retriever_or_409().search(payload.query, top_k=payload.top_k)
+        retrieved = retriever_or_409().search(
+            payload.query, top_k=payload.top_k, filters=payload.filters()
+        )
         result = answerer.answer(payload.query, retrieved)
         return {
             "query": payload.query,

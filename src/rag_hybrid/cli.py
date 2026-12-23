@@ -8,9 +8,25 @@ import sys
 from .answering import ExtractiveAnswerer
 from .chunking import chunk_documents
 from .evaluation import evaluate, load_questions
+from .filters import SearchFilters
 from .ingestion import load_documents
 from .retrieval import HybridRetriever
 from .store import load_chunks, save_chunks
+
+
+def _add_filter_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--source", action="append", default=[],
+        help="only search sources matching this glob (repeatable)",
+    )
+    parser.add_argument(
+        "--exclude-source", action="append", default=[],
+        help="never search sources matching this glob (repeatable; wins over --source)",
+    )
+    parser.add_argument(
+        "--heading", default=None,
+        help="only search chunks whose heading path contains this text",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -33,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="diversify results with MMR at this lambda in [0, 1] (1 = pure relevance)",
     )
+    _add_filter_args(query)
 
     search = sub.add_parser("search", help="show ranked chunks with component scores")
     search.add_argument("question")
@@ -44,6 +61,7 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="diversify results with MMR at this lambda in [0, 1] (1 = pure relevance)",
     )
+    _add_filter_args(search)
 
     evaluation = sub.add_parser("eval", help="recall@k and MRR on a labelled question set")
     evaluation.add_argument("--corpus", default="sample_corpus")
@@ -74,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command in {"query", "search"}:
             retriever = HybridRetriever(load_chunks(args.index), mmr_lambda=args.mmr_lambda)
-            results = retriever.search(args.question, top_k=args.top_k)
+            filters = SearchFilters(
+                sources=tuple(args.source),
+                exclude_sources=tuple(args.exclude_source),
+                heading_contains=args.heading,
+            )
+            results = retriever.search(args.question, top_k=args.top_k, filters=filters)
             if args.command == "search":
                 for rank, result in enumerate(results, start=1):
                     heading = " > ".join(result.chunk.heading_path) or "(no heading)"

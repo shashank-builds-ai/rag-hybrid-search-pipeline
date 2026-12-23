@@ -2,6 +2,7 @@
 
 from .answering import ExtractiveAnswerer, LLMAnswerer
 from .chunking import chunk_document, chunk_documents
+from .filters import SearchFilters
 from .citations import verify_citations
 from .ingestion import load_documents
 from .models import Answer, Chunk, Citation, Document, ScoredChunk
@@ -20,6 +21,7 @@ __all__ = [
     "LLMAnswerer",
     "MMRReranker",
     "ScoredChunk",
+    "SearchFilters",
     "__version__",
     "chunk_document",
     "chunk_documents",

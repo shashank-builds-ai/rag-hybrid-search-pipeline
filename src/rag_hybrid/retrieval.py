@@ -2,12 +2,17 @@
 
 An optional MMR stage (``mmr_lambda``) diversifies the reranked pool
 before the top-k cut, trading a little relevance for breadth when the
-head of the list is near-duplicates.
+head of the list is near-duplicates. Optional metadata filters
+(:class:`~rag_hybrid.filters.SearchFilters`) restrict the corpus by
+source/heading; they are applied before the top-k cut, with the
+candidate pool widened to the whole index so filtered-out chunks
+cannot starve the result list.
 """
 
 from __future__ import annotations
 
 from .bm25 import BM25Index
+from .filters import SearchFilters
 from .dense import DenseIndex, Embedder
 from .fusion import reciprocal_rank_fusion
 from .models import Chunk, ScoredChunk
@@ -39,12 +44,24 @@ class HybridRetriever:
             else None
         )
 
-    def search(self, query: str, *, top_k: int = 5) -> list[ScoredChunk]:
+    def search(
+        self,
+        query: str,
+        *,
+        top_k: int = 5,
+        filters: SearchFilters | None = None,
+    ) -> list[ScoredChunk]:
         if top_k <= 0:
             raise ValueError("top_k must be positive")
         if not query.strip() or not self.chunks:
             return []
-        pool = max(self.candidate_pool, top_k)
+        active = filters is not None and not filters.is_empty
+        # With a filter active the pool widens to every chunk: filtering
+        # a fixed-size pool after the fact could return fewer than top_k
+        # results even though matching chunks exist further down. The
+        # cost is reranking the full fused list, acceptable at this
+        # project's in-memory scale and paid only when filtering.
+        pool = len(self.chunks) if active else max(self.candidate_pool, top_k)
         fused = reciprocal_rank_fusion(
             {
                 "bm25": self.bm25.search(query, top_k=pool),
@@ -52,6 +69,9 @@ class HybridRetriever:
             }
         )
         reranked = self.reranker.rerank(query, fused)
+        if active:
+            assert filters is not None  # for type checkers; active implies it
+            reranked = [r for r in reranked if filters.matches(r.chunk)]
         if self.mmr is not None:
             return self.mmr.rerank(reranked, top_k=top_k)
         return reranked[:top_k]
